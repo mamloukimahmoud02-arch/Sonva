@@ -159,6 +159,8 @@ fun SonvaApp(
             initialName = userName,
             initialAccentArgb = activeAccent,
             prepState = prepState,
+            hasMediaPermission = hasPermission,
+            onRequestPermissions = requestMediaPermissions,
             onLanguagePreviewChange = { previewLang = it },
             onAccentPreviewChange = { previewAccent = it },
             onComplete = { name, chosenLang, chosenAccent ->
@@ -322,6 +324,9 @@ fun SonvaApp(
             onSeekTo = playerVm::seekTo,
             onOpenEdit = { id -> navController.navigate(EditLyricsRoute(id)) },
             onBack = { navController.popBackStack() },
+            onPlayPause = playerVm::togglePlayPause,
+            onNext = playerVm::next,
+            onPrevious = playerVm::previous,
           )
         }
 

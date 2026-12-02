@@ -56,13 +56,13 @@ class SonvaUiRobolectricTest {
     }
 
     composeRule.waitForIdle()
-    composeRule.onNodeWithTag("welcome_next_button").performScrollTo().performClick()
+    composeRule.onNodeWithTag("welcome_lang_en").performScrollTo().performClick()
     composeRule.waitForIdle()
 
     composeRule.onNodeWithTag("welcome_name_input").performScrollTo().performTextInput("Tariq")
-    composeRule.onNodeWithTag("welcome_next_button").performScrollTo().performClick()
     composeRule.waitForIdle()
 
+    composeRule.onNodeWithTag("welcome_grant_permission_button").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithTag("welcome_next_button").performScrollTo().performClick()
     composeRule.waitForIdle()
 
@@ -238,5 +238,63 @@ class SonvaUiRobolectricTest {
     composeRule.onNodeWithTag("tab_videos").performClick()
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("video_card_v1").assertIsDisplayed()
+  }
+
+  @Test
+  fun `lyrics screen renders track header tabs, synced line, and playback dock`() {
+    val track = AudioTrack(
+      id = "t1",
+      uri = "u1",
+      title = "Sunset Lover",
+      artist = "Petit Biscuit",
+      album = "Presence",
+      durationMs = 237_000L,
+    )
+    val lyricsState = com.example.ui.viewmodel.LyricsUiState(
+      trackId = "t1",
+      lines = listOf(
+        com.example.data.model.LyricLine(0L, "I can't help myself"),
+        com.example.data.model.LyricLine(5_000L, "When I think about you"),
+      ),
+      sourceType = com.example.data.lyrics.LyricsSourceType.CUSTOM,
+    )
+    var playPauseClicked = false
+
+    composeRule.setContent {
+      SonvaTheme(language = AppLanguage.EN) {
+        com.example.ui.screens.LyricsScreen(
+          track = track,
+          playbackState = com.example.data.model.PlaybackSnapshot(
+            playing = true,
+            positionMs = 6_000L,
+            durationMs = 237_000L,
+            currentTrack = track,
+          ),
+          lyricsState = lyricsState,
+          onFetchOnline = {},
+          onSeekTo = {},
+          onOpenEdit = {},
+          onBack = {},
+          onPlayPause = { playPauseClicked = true },
+          onNext = {},
+          onPrevious = {},
+        )
+      }
+    }
+
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("Song Lyrics").assertIsDisplayed()
+    composeRule.onNodeWithText("Sunset Lover").assertIsDisplayed()
+    composeRule.onNodeWithTag("lyrics_tab_text").assertIsDisplayed()
+    composeRule.onNodeWithTag("lyrics_tab_details").assertIsDisplayed()
+    composeRule.onNodeWithTag("lyrics_translate_btn").assertIsDisplayed()
+    composeRule.onNodeWithTag("lyrics_share_btn").assertIsDisplayed()
+    composeRule.onNodeWithTag("lyrics_play_pause_btn").performClick()
+    composeRule.waitForIdle()
+    assertEquals(true, playPauseClicked)
+
+    composeRule.onNodeWithTag("lyrics_tab_details").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("Presence").performScrollTo().assertIsDisplayed()
   }
 }
