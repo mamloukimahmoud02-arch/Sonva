@@ -1,0 +1,306 @@
+تم فحص المصدر الفعلي لمستودع SONVA بالكامل (بوضعية القراءة فقط) دون إنشاء أو تعديل أو حذف أي ملف في مساحة عمل المشروع. فيما يلي التدقيق الهندسي الكامل استناداً إلى الملفات والشيفرات الفعلية في المستودع:
+1. تحليل واجهات التطبيق (lib/)
+أ. الشاشات ومهامها ومسارات التنقل
+يعتمد التطبيق في lib/main.dart على Navigator تقليدي (MaterialApp مع Directionality(textDirection: TextDirection.rtl) حول جميع المسارات في builder — السطر 84-90) دون استخدام حزمة توجيه خارجية (go_router وغيرها غير موجودة).
+الشاشة / المكوّن	الملف والأسطر	المهمة الرئيسية	آلية التنقل من/إلى
+NativeMediaApp	lib/main.dart (26-102)	تهيئة SonvaThemeService وAppBackgroundService وضبط ثيمات darkTheme/lightTheme واتجاه RTL وإظهار شاشة البداية.	home: const EntrySplashScreen()
+EntrySplashScreen	lib/screens/enty_splash_screen.dart (1-539)	شاشة افتتاحية (حد أدنى 3 ثوانٍ) تطلب أذونات الصوت والتخزين والإشعارات (PermissionRequestHelper)، وتُطلق التحضير الخلفي (LibraryPreparationController.startPreparation) ثم تفحص مفتاح welcome_shown_v1.	Navigator.pushReplacement إلى SonvaWelcomePage (أول مرة) أو HomeScreen (174-205).
+SonvaWelcomePage	lib/screens/sonva_welcome_page.dart (1-945)	معالج ترحيبي من 3 خطوات (الترحيب واللغة، اسم المستخدم sonva_user_name، اللون المميز accentColor) مع بطاقة حية لجاهزية المكتبة (أغاني/فيديوهات/كلمات) وحفظ welcome_shown_v1 = true.	Navigator.pushReplacement إلى HomeScreen (280-285).
+HomeScreen	lib/screens/home_screen.dart (1-100)	الغلاف الرئيسي للتطبيق بعد الدخول: يقفل الشاشة على الوضع العمودي فقط في initState() (24-27)، ويعرض AppBackgroundLayer + GlassAppBar + MusicScreen (ملء الجسم) + MiniPlayer مثبّتاً أسفل الشاشة.	زر الإعدادات في GlassAppBar يفتح SettingsScreen عبر Navigator.push. ملاحظة: تعليق الملف (40-41) يذكر شريط تنقل سفلي بين الموسيقى والفيديو لكنه غير منفّذ.
+MusicScreen	lib/screens/music_screen.dart (21-146)	مركز المكتبة الصوتية عبر TabController(length: 3) لثلاث تبويبات فقط داخل _GlassContainer: All Songs (_AllTracksTab)، Artists (_ArtistsTab)، Playlists (_PlaylistsTab).	استدعاء MediaService.init() وloadAudio()؛ الانتقال عبر Navigator.push إلى ArtistDetailScreen أو PlaylistDetailsScreen.
+ArtistDetailScreen	lib/screens/music_screen.dart (1983-2202)	عرض غلاف وأغاني فنان محدد مع تشغيل الكل / عشوائي / قائمة إجراءات للأغنية.	تُفتح بالضغط على بطاقة فنان في _ArtistsTab.
+PlaylistDetailsScreen	lib/screens/music_screen.dart (1256-1563)	عرض أغاني قائمة تشغيل (ذكية أو مخصصة) مع أزرار Play All / Shuffle، إعادة ترتيب العناصر (ReorderableListView) في القوائم المخصصة، وإزالة/تشغيل الأغاني.	تُفتح بالضغط على بطاقة قائمة في _PlaylistsTab.
+SettingsScreen	lib/screens/settings/settings_screen.dart (1-387)	صفحة الإعدادات: تعديل اسم المستخدم، اختيار المظهر (داكن/فاتح/ملون)، الانتقال لمحرّر الخلفية وإعدادات الإشعارات، وعناصر واجهة غير مفعّلة (اللغة، التشغيل المجدول، تقييم التطبيق، مشاركة التطبيق).	Navigator.push إلى EditBackgroundDemoPage وNotificationsSettingsPage.
+EditBackgroundDemoPage	lib/screens/settings/pages/edit_background_demo_page.dart (1-337)	اختيار صورة خلفية من المعرض (image_picker) وضبط الشفافية (opacity: 0.0-0.85) والتمويه (blur: 0.0-20.0) واللون المميز (AccentColorSection) مع معاينة حية.	تُحفظ في AppBackgroundService.saveSettings(...).
+NotificationsSettingsPage	lib/screens/settings/pages/notifications_settings_page.dart (1-391)	تفعيل إشعارات الأغاني الجديدة، تفعيل الصوت، اختيار نغمة من 3 نغمات أصولية (Sonva_Energy_Aura_0/1/2.mp3) ومعاينتها عبر just_audio، أو فتح قناة إشعارات النظام عبر القناة الأصلية.	عبر MethodChannel (openNewSongNotificationChannelSettings).
+MusicPlayerSheet	lib/widgets/music_player_sheet.dart (27-668)	المشغل الكامل بملء الشاشة، يفتح التوجه الأفقي في initState ويعيده للعمودي في dispose (75-93).	يُفتح عبر MusicPlayerSheet.open(context) بحركة انزلاق من الأسفل (PageRouteBuilder، SlideTransition 400ms فتح / 350ms إغلاق، Curves.easeOutCubic).
+_LyricsPage و _EditLyricsPage	lib/widgets/music_player_sheet_lyrics.part.dart (25-1323)	عرض متزامن لكلمات الأغنية (LRC/نص عادي) مع تبويب التفاصيل، بحث خارجي (Google/Genius)، ترجمة عبر Google Translate، وتعديل/حذف الكلمات المخصصة.	تُفتح عبر Navigator.push(MaterialPageRoute(...)) من _PortraitPlayer أو _LandscapePlayer.
+_EqualizerPage	lib/widgets/music_player_sheet_tools.part.dart (1-1552)	معادل صوتي من 10 نطاقات (32Hz إلى 16kHz)، 8 أنماط جاهزة + نمط مخصص، ومحلل طيف حراري لحظي (32 عموداً × 12 مقطعاً)، وتبويب تأثيرات الصوت (Volume / Bass / Treble).	تُفتح عبر Navigator.push من _PortraitPlayer.
+_AudioCutterPage	lib/widgets/music_player_sheet_tools.part.dart (1555-2471)	واجهة قص المقاطع الصوتية بنطاق زمني (RangeSlider) ومعاينة (preview) وحفظ أو تعيين كنغمة رنين/إشعار/منبه عبر sonva/media_store.	تُفتح عبر Navigator.push من _PortraitPlayer.
+مكوّنات حوارية وإضافية	music_player_sheet_portrait.part.dart (238-414)، music_player_sheet_search.part.dart (1-525)، music_player_sheet_models.part.dart (1-116)	حوار إضافة إلى قائمة تشغيل + إنشاء قائمة، نافذة قائمة الانتظار (Queue مع بحث)، نافذة البحث السريع داخل المشغل (SearchSheet)، ومؤشر الكلمات المصغر (_LyricsPreview / _NoLyricsView).	showDialog و showModalBottomSheet.
+ب. المشغل المصغر والمشغل الكامل
+المشغل المصغر (MiniPlayer — lib/widgets/mini_player.dart):
+بارتفاع 60 dp داخل ClipRRect(borderRadius: 14) + BackdropFilter(sigmaX: 20, sigmaY: 20) وتدرج شفاف مع حد رمادي نصف شفاف ومؤشر LinearProgressIndicator بارتفاع 2 dp في الأسفل.
+يعرض: مقبض سحب علوي (36x4)، غلاف الألبوم، نص متحرك (_MarqueeText) لعنوان الأغنية واسم الفنان، وأزرار التحكم (السابق، تشغيل/إيقاف، التالي).
+إيماءات التفاعل: الضغط على الغلاف أو العنوان أو السحب للأعلى (onVerticalDragUpdate/onVerticalDragEnd) يفتح MusicPlayerSheet.open(context).
+يختفي تلقائياً إذا كانت snapshot.currentTrackId فارغة.
+المشغل الكامل (MusicPlayerSheet — lib/widgets/music_player_sheet.dart):
+الخلفية هي غلاف الألبوم نفسه مع ImageFilter.blur(sigmaX: 40, sigmaY: 40) وطبقة تعتيم سوداء 0.55.
+يختار تلقائياً بين _PortraitPlayer و_LandscapePlayer بناءً على MediaQuery.of(context).orientation == Orientation.landscape (السطر 319).
+يحمل داخله MediaService listener مُخفَّض التردد (Timer 220ms) لجلب الكلمات تلقائياً وتهيئة الكاش (WaveformPrewarmService وprewarmLyricsForCurrentLibrary).
+ج. البحث والفرز وقوائم التشغيل والمفضلة
+البحث والفرز (_AllTracksTab في music_screen.dart 1564-1827):
+بحث نصي فوري (TextField) على displayTitle وdisplayArtist (1591-1599).
+فرز بـ 3 خيارات عبر PopupMenuButton: default (حسب تاريخ الإضافة)، title، artist (1602-1620).
+إعادة ترتيب بالسحب (ReorderableListView.builder) لكن التعديل يتم في الذاكرة فقط على القائمة المحلية المؤقتة ولا يُحفظ في قاعدة بيانات أو SharedPreferences (1625-1631).
+قوائم التشغيل (PlaylistStorage + _PlaylistsTab + PlaylistDetailsScreen):
+قوائم ذكية ثابتة: المشغلة مؤخرًا (تُشتق من MediaService.popularTracks المرتبة حسب عدّاد التشغيل play_counts وتاريخ آخر تشغيل last_played_at)، والمفضلة (من favoriteTracks).
+قوائم مخصصة: إنشاء، إعادة تسمية، حذف، إضافة/حذف أغنية، وإعادة ترتيب الأغاني مع حفظ الترتيب في playlist_tracks_<name>.
+المفضلة (MediaService + MediaEngineHolder):
+محفوظة في مكانين متزامنين: في Dart داخل SharedPreferences بالمفتاح fav_ids (media_service.dart:1143)، وفي Kotlin داخل media_prefs بالمفتاح favorites_ids (MediaPreferences.kt:23) عبر أوامر toggleFavorite / toggleFavoriteById / getFavorites.
+د. التصميم الزجاجي (Glass UI) وسلوك التوجه (Portrait vs Landscape)
+Glass UI: يعتمد على BackdropFilter (ImageFilter.blur بقيم sigma تتراوح بين 8 في _GlassContainer، 14 في GlassAppBar، 20 في MiniPlayer، 40 في MusicPlayerSheet، و48 في _LyricsPage) مع خلفيات نصف شفافة وحدود Colors.white.withOpacity(0.09..0.28).
+في الوضع الملون (SonvaThemeMode.colorful): تعرض AppBackgroundLayer صورة الخلفية المخصصة (أو assets/images/Sonva_background.jpg افتراضياً) مع طبقة التمويه الاختيارية وطبقة التعتيم (opacity).
+العمودي مقابل الأفقي:
+HomeScreen يُلزم التطبيق بالوضع العمودي (DeviceOrientation.portraitUp/Down).
+MusicPlayerSheet فقط يفتح التوجهين الأفقيين (landscapeLeft/Right) عند فتحه ويعيد القفل للعمودي عند الخروج (music_player_sheet.dart:75-93).
+_PortraitPlayer (music_player_sheet_portrait.part.dart): يعرض زر الرجوع والمفضلة وإضافة لقائمة التشغيل أعلى الشاشة، غلاف 280x280، شريط التمرير، مربع معاينة الكلمات (height: 80)، أزرار التحكم الخمسة، وصف أزرار سفلية لقائمة الانتظار والمعادل وقاصّ الصوت.
+_LandscapePlayer (music_player_sheet_landscape.part.dart): ينقسم إلى لوحين أفقيين: الأيسر للغلاف وأزرار التشغيل، واليمنى تضم قائمة انتظار مقوّسة مخصصة (_CurvedQueueList مرسومة بـ _ArcPainter) مع شريط كلمات مختصر وشريط تقدم، لكنها لا تحتوي على أزرار فتح المعادل أو قاص الصوت أو زر إضافة للقائمة، كما أنها تستخدم لوناً ذهبياً ثابتاً (0xFFE7B86B) بدلاً من Theme.of(context).primaryColor.
+هـ. الألوان والخلفيات والشفافية والتمويه والرسوم المتحركة
+الألوان والثيمات (lib/theme/app_theme.dart):
+اللون الأساسي الافتراضي _primary = Color(0xFFEB7303)، ويتغير ديناميكياً عبر AppBackgroundService.accentColor (الافتراضي 0xFFFF9D2E)، مع 3 أنماط (SonvaThemeMode: dark, light, colorful).
+الأسطح الداكنة مبنية على #0E0A1A / #130E24 مع لون ثانوي #E65E69، والفاتحة على #F8F8FA / #FFFFFF.
+شاشة المعادل تستخدم ثيماً داكناً نيونياً مستقلاً وثابتاً (#0A0E27, #1A1F3A, #00D4FF, #A600FF, #FF006E).
+الرسوم المتحركة:
+EntrySplashScreen: جزيئات عائمة (CustomPainter)، نبض الشعار (ScaleTransition)، موجات تحميل متحركة، وشريط تقدم متدرج.
+SonvaWelcomePage: هالات ضوئية متدرجة متحركة ودخول متدرج للعناصر.
+MiniPlayer: نص دوّار تلقائي _MarqueeText للنصوص الطويلة.
+_LyricsPage: موجة صوتية مصغرة بجانب السطر النشط (_LyricsWavePainter) مع تمرير سلس Scrollable.ensureVisible (420ms).
+_EqualizerPage: طيف حراري لحظي (Cyan -> Yellow -> Red) مع قمم بيضاء متوهجة ومؤشرات نيومورفيك دوارة (_buildNeumorphicKnob).
+2. تحليل محرك الوسائط (Media Engine)
+يتوزع محرك تشغيل الصوت بين طبقة خدمة أصلية في الخلفية وكائن تحكم مركزي وقناة أحداث:
+إنشاء ExoPlayer وMediaSession (PlaybackService.kt:40-77):
+ترث PlaybackService من androidx.media3.session.MediaSessionService.
+في onCreate(): يُبنى ExoPlayer.Builder(this).setHandleAudioBecomingNoisy(true).build() (يُوقف الصوت تلقائياً عند فصل السماعات)، ثم يُربط بـ Player.Listener، ويُنشأ MediaSession.Builder(this, player).build().
+تُسند الخدمة المرجعين إلى الكائن الأحادي MediaEngineHolder.attach(applicationContext, player, mediaSession).
+الاستمرار في الخلفية وعند إغلاق الشاشة:
+الخدمة مُسجّلة في AndroidManifest.xml (63-72) بنوع android:foregroundServiceType="mediaPlayback" وandroid:stopWithTask="false".
+onStartCommand يُعيد START_STICKY (PlaybackService.kt:91).
+في onTaskRemoved (97-105): يحفظ الموضع الحالي؛ وإذا كان player.playWhenReady == true يعيد إطلاق ContextCompat.startForegroundService لإبقاء التشغيل حياً.
+الإبقاء على WAKE_LOCK مصرّح به في AndroidManifest.xml:24 (علماً أن wakelock_plus المضاف في pubspec.yaml غير مستخدم في lib/).
+إدارة قائمة التشغيل ومزامنة الحالة (MediaEngineHolder.kt & MediaService.dart):
+عند استدعاء loadQueue عبر MainActivity -> MediaEngineHolder.loadQueue() (239-270): يُحوَّل كل عنصر إلى MediaItem مع MediaMetadata (العنوان، الفنان، الألبوم، artworkUri)، ويُمرر إلى player.setMediaItems(mediaItems, safeIndex, startPositionMs)، ثم تُحفظ القائمة والمؤشر والموضع في MediaPreferences.
+تتدفق تحديثات الحالة في اتجاهين للمزامنة:
+لحظياً عند تغير الحالة/الأغنية: عبر Player.Listener في PlaybackService.kt (120-138) -> MediaEngineHolder.emitPlaybackState().
+دورياً كل 500ms: عبر progressTicker (PlaybackService.kt:47-54) الذي يرسل playback_state عبر PlaybackEventBus.emit(...) إلى EventChannel("app.media.events").
+تستقبل MediaService._onNativeEvent (media_service.dart) الحدث وتحدّث PlaybackSnapshot ثم تستدعي notifyListeners() لتحديث واجهات Flutter.
+الإشعارات وأزرار التحكم (PlaybackService.kt + MediaControlReceiver + MediaActionReceiver):
+تبني PlaybackService.buildNotification() (141-200) إشعاراً على القناة playback_channel (NOTIFICATION_ID = 1) بنمط MediaStyleNotificationHelper.MediaStyle(mediaSession) مع تحميل صورة الألبوم بشكل غير متزامن (loadArtworkAsync).
+يتضمن الإشعار 5 أزرار: السابق (ACTION_PREV)، تشغيل/إيقاف (ACTION_PLAY_PAUSE)، التالي (ACTION_NEXT)، المفضلة (ACTION_FAVORITE)، وإغلاق (ACTION_CLOSE).
+يُنشئ MediaControlReceiver.buildIntent() (13-25) PendingIntent.getBroadcast موجّهاً إلى MediaActionReceiver.
+ينفّذ MediaActionReceiver.onReceive() (13-47) الأمر على MediaEngineHolder (أو يوقف الخدمة في ACTION_CLOSE) ثم يبث ACTION_INTERNAL_NOTIFY_REFRESH داخل التطبيق؛ فتلتقطه PlaybackService.notifyRefreshReceiver وتستدعي updateNotification() لتحديث أيقونات المفضلة/التشغيل في الإشعار فوراً.
+استعادة آخر جلسة (MediaEngineHolder.restoreLastSession):
+في PlaybackService.onCreate() (76) تُستدعى MediaEngineHolder.restoreLastSession(applicationContext) (273-298) التي تقرأ last_queue وlast_index وlast_position_ms من MediaPreferences وتجهّز ExoPlayer بها مع playWhenReady = false حتى يستعيد المستخدم آخر موضع وأغنية دون تشغيل تلقائي مزعج.
+كما تقرأ attach() (60-66) أوضاع repeat_mode وshuffle_mode وfavorites_ids وتطبقها مباشرة على ExoPlayer.
+المعادل الصوتي والمؤثرات والطيف اللحظي (MediaEngineHolder.kt + AndroidVisualizerEngine.kt):
+عند تغير exoPlayer.audioSessionId (onAudioSessionIdChanged السطر 69) أو عند الربط الأولي (86)، تستدعي MediaEngineHolder.attachAudioEffects(audioSessionId) (145-175):
+تنشئ android.media.audiofx.Equalizer(0, audioSessionId) وBassBoost(0, audioSessionId) وVirtualizer(0, audioSessionId) وتُمرر audioSessionId إلى AndroidVisualizerEngine.attach(audioSessionId).
+الواجهة تعرض 10 نطاقات تردد ([32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] Hz) تقوم applyEqualizerBands() (184-217) بربط كل منها بأقرب نطاق عتادي في الجهاز (eq.getCenterFreq) وحساب المتوسط عند تداخل نطاقين، مع إضافة قيمة trebleDb إلى آخر 3 نطاقات عتادية عليا.
+AndroidVisualizerEngine (230 سطراً): يلتقط FFT حي من android.media.audiofx.Visualizer ويحولها إلى 32 عموداً + 32 قمة (Peaks) ويرسلها عبر PlaybackEventBus بحدث visualizer_frame.
+ملاحظات هندسية مهمة:
+الملف ProfessionalAudioAnalysisEngine.kt (محرك FFT متقدم عبر TeeAudioProcessor بمقياس Mel/Bark/Log، 671 سطراً) غير مربوط نهائياً بأي كود في التطبيق (لا يُستدعى في PlaybackService ولا MediaEngineHolder ولا MainActivity).
+في _EqualizerPageState (music_player_sheet_tools.part.dart:59-67) توجد متغيرات حالة غير مستخدمة ولا توجد في الواجهة (reverb, echo, surround, compressor, clarity, spatialAudioEnabled, bassBoostEnabled)، كما أن virtualizerEnabled وvirtualBass مخزنان ويُرسلان عند التهيئة لكن لا يوجد لها عناصر تحكم UI في تبويب تأثيرات الصوت (التبويب يعرض فقط: مستوى الصوت الرئيسي، الجهير Bass، الحادة Treble).
+3. تحليل قنوات Flutter و Kotlin
+تُعرّف MainActivity.kt (54-99) 3 قنوات فقط، بينما تبقى قنوات أخرى في ملفات الفيديو غير مسجّلة:
+أ. القنوات المسجّلة فعلياً في MainActivity.kt
+EventChannel("app.media.events") -> PlaybackEventStreamHandler (PlaybackEventBus.kt:41-48).
+الأحداث المُرسلة من Kotlin:
+playback_state (MediaEngineHolder.kt:374-387): playing, positionMs, durationMs, bufferedPositionMs, currentIndex, track, repeatMode, shuffleMode, favorite, favoriteIds.
+favorite_changed (MediaEngineHolder.kt:329, 340): id, favorite.
+library_changed (MainActivity.kt:45, عبر MediaContentObserver.kt): يطلقه مراقب ContentObserver عند تغير ملفات الصوت أو الفيديو في MediaStore.
+lyrics_loaded (MainActivity.kt:557): trackId, lines.
+visualizer_frame (MediaEngineHolder.kt:77-82): bins, peaks, timestampMs, engine: "visualizer_api".
+تنبيه: PlaybackEventBus.kt (التعليق 9-15) يغفل ذكر visualizer_frame، وMediaService.dart في Flutter يتعامل فعلياً مع playback_state, favorite_changed, library_changed, visualizer_frame فقط، ولا يعالج lyrics_loaded أو error في الحدث.
+MethodChannel("app.media.commands") -> MainActivity.handleCall() (482-728):
+اسم العملية	الوسائط المستقبلة	القيمة المُرجعة	التنفيذ الفعلي وملفه
+initPlayer	لا يوجد	true	يبدأ PlaybackService (MediaEngineHolder.ensureServiceStarted) ويجدول مراقب الأغاني الجديدة (NewAudioMonitorScheduler.schedule).
+play / pause / next / previous	لا يوجد	true	يتأكد من تشغيل الخدمة ثم يوجّه MediaEngineHolder.player.
+seekTo	positionMs: Long/Number	true	player.seekTo(pos) + emitPlaybackState().
+loadQueue	items: List<Map>, startIndex: Int, startPositionMs?: Long	true	MediaEngineHolder.loadQueue(...).
+getDeviceAudio	forceRefresh?: Boolean	List<Map<String, Any?>>	استعلام MediaStoreRepo.getAllAudio مع كاش JSON.
+getAudioArtwork	id: String, uri?: String, path?: String	String? (مسار file://...)	استخراج غلاف الألبوم عبر MediaStoreRepo.getAudioArtworkUriForTrack.
+loadLyrics	trackId, title, audioUri?, audioPath?, displayName?	List<Map<String, Any>>	LyricsRepository.loadLyrics(...) + بث حدث lyrics_loaded.
+setRepeatMode	mode: Int (0/1/2)	true	MediaEngineHolder.setRepeatMode.
+setShuffleMode	on: Boolean	true	MediaEngineHolder.setShuffleMode.
+setVolume	volume: Number	true	MediaEngineHolder.setVolume.
+setEqualizerEnabled	enabled: Boolean	true	MediaEngineHolder.setEqualizerEnabled.
+setEqualizerBandLevel	bandIndex: Int, levelDb: Number	true	MediaEngineHolder.setEqualizerBandLevel.
+setBassBoostDb	valueDb: Number	true	MediaEngineHolder.setBassBoostDb.
+setTrebleDb	valueDb: Number	true	MediaEngineHolder.setTrebleDb.
+setVirtualizerEnabled	enabled: Boolean	true	MediaEngineHolder.setVirtualizerEnabled.
+setVirtualizerStrength	strength: Number	true	MediaEngineHolder.setVirtualizerStrength.
+setVisualizerAnalysisConfig	خريطة إعدادات FFT/المجال	true	MediaEngineHolder.updateVisualizerAnalysisConfig -> AndroidVisualizerEngine.
+toggleFavorite	لا يوجد	Boolean	MediaEngineHolder.toggleFavoriteForCurrent().
+toggleFavoriteById	id: String	Boolean	MediaEngineHolder.toggleFavoriteById(id).
+FAVORITE	لا يوجد	Boolean	مرادف لـ toggleFavoriteForCurrent().
+getFavorites	لا يوجد	List<String>	قراءة MediaPreferences.loadFavorites.
+getLastSession	لا يوجد	Map (queue, index, positionMs, repeatMode, shuffleMode, favoriteIds)	قراءة شاملة من MediaPreferences.
+refreshLibrary	لا يوجد	true	مسح كاش الصوت والغلاف وMediaStoreRepo.refreshAll().
+openExternalUrl	url: String, preferChrome?: Boolean	Boolean	MainActivity.kt (666-696) تفتح الرابط بالمتصفح (مع تفضيل Chrome إن وُجد). مستخدمة في music_player_sheet_lyrics.part.dart:280, 308.
+openNewSongNotificationChannelSettings	لا يوجد	Boolean	MainActivity.kt (697-716) تفتح إعدادات قناة إشعار النظام للأغاني الجديدة.
+MethodChannel("sonva/media_store") -> MainActivity.kt (77-99):
+trimAudio: يستقبل path, title, artist, startSec, endSec, action (preview / save / ringtone / notification / alarm). يقوم بمعاينة المقطع عبر MediaPlayer أو قصّه بـ MediaExtractor + MediaMuxer إلى .m4a وحفظه في Music/Sonva/Clips (MediaStore.Audio.Media) وتعيينه كنغمة نظام إن طُلب (مع فحص Settings.System.canWrite). يُعيد { ok, message, outputPath }.
+stopPreview: يوقف المعاينة الجارية ويُعيد true.
+ب. التمييز بين المعلن في التعليقات والمنفذ فعلياً
+معلنة في تعليق MainActivity.kt (الأسطر 35, 43) وغير منفذة في handleCall:
+getDeviceVideos: مذكورة في الترويسة (35)، لكنها غائبة تماماً عن when (call.method)!
+مستدعاة في Flutter (lib/) وغير موجودة في Kotlin (MainActivity.kt):
+shareCurrent (media_service.dart:624) -> غير موجودة في MainActivity.kt (notImplemented).
+toggleShuffle (media_service.dart:521) وtoggleRepeat (535) كـ fallback -> غير موجودتين في MainActivity.kt.
+MethodChannel("app.native_exo_player/$id") (native_exo_player_view.dart:18, 51-76) -> غير مسجّل إطلاقاً في MainActivity.kt.
+منفذة في MainActivity.kt ولم تُذكر في ترويستها:
+getAudioArtwork, setVolume, setEqualizerEnabled, setEqualizerBandLevel, setBassBoostDb, setTrebleDb, setVirtualizerEnabled, setVirtualizerStrength, setVisualizerAnalysisConfig, openExternalUrl, openNewSongNotificationChannelSettings, FAVORITE.
+4. تحليل الفيديو (Video Pipeline)
+بفحص جميع ملفات مسار الفيديو في Kotlin وDart وملفات التهيئة، يتضح أن مسار الفيديو معزول وغير مربوط بالكامل بالتطبيق:
+المكوّن	الملف	الحالة الفعلية في المصدر	التصنيف
+VideoScanner.kt	android/.../VideoScanner.kt (227 سطراً)	يقرأ MediaStore.Video.Media (المجلدات/الفيديوهات/بيانات العرض والارتفاع والمدة)؛ غير مستدعى من MainActivity أو PlaybackService.	كود موجود لكنه غير مربوط
+MediaStoreRepo (جزء الفيديو)	android/.../MediaStoreRepo.kt (143-218, 271-325)	يوفّر getAllVideos() وgetVideoThumbnailUriForVideo() وكاش library_video_cache.json + thumb_video_<id>.jpg، لكن لا يوجد أي استدعاء له.	كود موجود لكنه غير مربوط
+ThumbnailGenerator.kt	android/.../ThumbnailGenerator.kt (187 سطراً)	يولد مصغرات الفيديو (MediaMetadataRetriever) ويخزنها في cacheDir/video_thumbnails ويستخرج الميتاداتا؛ غير مستدعى من أي مكان.	كود موجود لكنه غير مربوط
+VideoPlaybackEngine.kt	android/.../VideoPlaybackEngine.kt (273 سطراً)	محرك ExoPlayer مستقل للفيديو مع أوضاع التكرار والسرعة والتقديم/التأخير وقناة أحداث خاصة عبر eventListener؛ لا يستدعيه MainActivity.	كود موجود لكنه غير مربوط
+VideoPlaybackService.kt	android/.../VideoPlaybackService.kt (40 سطراً)	خدمة Service عادية (وليست MediaSessionService ولا Foreground Service) تهيئ VideoPlaybackEngine؛ غير مسجّلة في AndroidManifest.xml.	كود موجود لكنه غير مربوط (ويفتقر للتسجيل في Manifest)
+NativeVideoView.kt و NativeVideoViewFactory.kt	NativeVideoView.kt (47 سطراً)، Factory.kt (12 سطراً)	تغلف TextureView لربط VideoPlaybackEngine.getPlayer()؛ غير مسجلة في MainActivity.configureFlutterEngine() عبر platformViewsController.registry، ولا تنشئ MethodChannel.	كود موجود لكنه غير مربوط
+VideoEventStreamHandler.kt	android/.../VideoEventStreamHandler.kt (28 سطراً)	يربط VideoPlaybackEngine.setEventListener بـ EventChannel؛ غير مسجّل كـ EventChannel في MainActivity.kt.	كود موجود لكنه غير مربوط
+VideoItem (lib/models/video_item.dart)	lib/models/video_item.dart (1-61)	نموذج بيانات مكتمل، مستخدم جزئياً في ملفات Dart؛ لكن لا توجد أي شاشة لعرض قائمة الفيديوهات.	كود موجود لكنه غير مربوط
+native_exo_player_view.dart	lib/widgets/native_exo_player_view.dart (1-118)	يبني AndroidView(viewType: 'native_exo_player_view') وقناة app.native_exo_player/$id، لكنه غير مستخدم في أي شاشة ولا يوجد نظير له بنفس الاسم أو القناة في Kotlin.	كود موجود لكنه غير مربوط (ولا يطابق NativeVideoView)
+video_card.dart	lib/widgets/video_card.dart (1 سطر)	ملف فارغ تماماً.	يحتاج إلى تنفيذ من الصفر
+تبويبة/شاشة الفيديو في UI	home_screen.dart, music_screen.dart, library_preparation_controller.dart	تعليقات قديمة فقط وحقل videosCount = 0 في متحكم التحضير؛ لا يوجد زر تنقل أو شاشة مشغل فيديو.	غير موجود ويحتاج إلى تطوير جديد
+تحقق الأذونات والـ Manifest:
+لا يحتوي AndroidManifest.xml على إذن android.permission.READ_MEDIA_VIDEO (الموجود هو READ_MEDIA_AUDIO وREAD_MEDIA_IMAGES وRECORD_AUDIO وREAD_EXTERNAL_STORAGE حتى API 32 فقط).
+كذلك PermissionService.dart لا يطلب إذن الفيديو (Permission.videos على Android 13+).
+5. تحليل التخزين وحماية بيانات المستخدم
+يستخدم التطبيق حالياً ملفي SharedPreferences ومسارات ملفات داخلية وخارجية محددة. الحفاظ عليها أثناء الترحيل يضمن عدم فقدان أي بيانات للمستخدم عند التحديث إلى التطبيق الأصلي (Kotlin + Compose).
+أ. جميع مفاتيح SharedPreferences وMediaPreferences
+1) ملف media_prefs.xml (MediaPreferences.kt — 18-97)
+المفتاح	النوع	الغرض	القارئ / الكاتب
+last_queue	String (JSON Array)	قائمة الانتظار الأخيرة كاملة مع ميتاداتا كل مسار	MediaPreferences <- MediaEngineHolder، MainActivity (getLastSession)
+last_index	Int	مؤشر الأغنية النشطة في آخر جلسة	MediaPreferences <- MediaEngineHolder (loadQueue, persistPlaybackProgress)
+last_position_ms	Long	موضع التشغيل بالمللي ثانية في آخر جلسة	MediaPreferences <- MediaEngineHolder
+favorites_ids	Set<String>	معرفات الأغاني المفضلة لدى محرك الوسائط الأصلي	MediaPreferences <- MediaEngineHolder، PlaybackService
+repeat_mode	Int	وضع التكرار (0=إيقاف، 1=واحدة، 2=الكل)	MediaPreferences <- MediaEngineHolder
+shuffle_mode	Boolean	حالة التبديل العشوائي	MediaPreferences <- MediaEngineHolder
+2) ملف FlutterSharedPreferences.xml (مكتبة shared_preferences تضيف البادئة flutter. على Android؛ وبعض المفاتيح يقرأها Kotlin مباشرة منه!)
+المفتاح في Dart (وفي XML مع flutter.)	النوع	الغرض	القارئ / الكاتب
+welcome_shown_v1	Boolean	تحديد ما إذا أُكملت شاشة الترحيب سابقاً	enty_splash_screen.dart:174 / sonva_welcome_page.dart:274
+sonva_user_name	String	اسم المستخدم المعروض في الإعدادات	sonva_welcome_page.dart:275، settings_screen.dart:73,78
+sonva_theme_mode	String	وضع الثيم (dark / light / colorful)	sonva_theme_service.dart:24,37
+background_image_path	String	مسار صورة الخلفية المخصصة داخل app_flutter/	app_background_service.dart:42,79,86...
+background_opacity	Double (تخزنه Flutter كـ String أو Double حسب الإصدار)	شفافية الخلفية المخصصة (0.28 افتراضياً)	app_background_service.dart:50,105,126
+background_blur	Double	درجة التمويه للخلفية (0.0 افتراضياً)	app_background_service.dart:51,106,127
+accent_color	Int/Long	قيمة اللون المميز (0xFFFF9D2E افتراضياً)	app_background_service.dart:52,107,114,128
+fav_ids	List<String>	معرفات الأغاني المفضلة لدى Flutter	media_service.dart:1143,1166
+play_counts	List<String> ("id:count")	عدد مرات تشغيل كل أغنية لقائمة المشغلة مؤخرًا	media_service.dart:1145,1171
+last_played_at	List<String> ("id:epochMs")	آخر وقت تشغيل لكل أغنية	media_service.dart:1152,1182
+custom_lyrics_<trackId>	String (JSON Array)	الكلمات المخصصة المضافة/المعدّلة يدوياً لكل أغنية	media_service.dart:678,727,737
+lyrics_prewarm_tracks_v1	List<String>	مفاتيح الأغاني التي فُحصت كلماتها مسبقاً	media_service.dart:279,353
+lyrics_available_tracks_v1	List<String>	مفاتيح الأغاني التي وُجدت لها كلمات	media_service.dart:1160,1186
+custom_playlist_names_v1	List<String>	أسماء قوائم التشغيل المخصصة	playlist_storage.dart:12,34، music_screen.dart:827,875، portrait.part.dart:299
+playlist_tracks_<name>	List<String>	معرفات الأغاني المرتبة داخل كل قائمة مخصصة	playlist_storage.dart:21,36,46، music_screen.dart:830,1311
+waveform_prepared_sources_v1	List<String>	مسارات الصوت التي جرى تجهيز موجتها	waveform_prewarm_service.dart:114,138
+waveform_peaks_<hash>	String (JSON Array of Double)	نقاط الموجة المستخرجة كاشاً للعرض السريع	waveform_prewarm_service.dart:159,182
+eq_enabled	Boolean	تفعيل المعادل الصوتي	music_player_sheet_tools.part.dart:181,214
+eq_master_volume	Double	مستوى الصوت الرئيسي (0.0-1.0)	music_player_sheet_tools.part.dart:182,215
+eq_bass_db	Double	قيمة الجهير (-10..10)	music_player_sheet_tools.part.dart:183,216
+eq_treble_db	Double	قيمة الترددات الحادة (-10..10)	music_player_sheet_tools.part.dart:184,217
+eq_virtualizer_enabled	Boolean	تفعيل المحيطي الافتراضي	music_player_sheet_tools.part.dart:186,218
+eq_virtual_bass	Double	قوة الصوت الافتراضي	music_player_sheet_tools.part.dart:187,219
+eq_selected_preset	String	النمط المختار للمعادل (Flat, Rock...)	music_player_sheet_tools.part.dart:188,220
+eq_has_custom_preset	Boolean	هل حفظ المستخدم نمطاً مخصصاً	music_player_sheet_tools.part.dart:178,228
+eq_band_0 .. eq_band_9	Double	قيم النطاقات الـ 10 الحالية (dB)	music_player_sheet_tools.part.dart:192,224
+eq_custom_band_0 .. eq_custom_band_9	Double	قيم النطاقات الـ 10 المحفوظة للنمط المخصص	music_player_sheet_tools.part.dart:202,232
+new_song_notifications_enabled	Boolean	تفعيل إشعارات الأغاني الجديدة	notifications_settings_page.dart:64,124 & NewAudioNotificationHelper.kt:24,53,253
+new_song_notifications_sound_enabled	Boolean	تفعيل صوت إشعار الأغنية الجديدة	notifications_settings_page.dart:66,133 & NewAudioNotificationHelper.kt:25,54
+new_song_notification_tone_key	String	النغمة المختارة (tone_one/tone_two/tone_three)	notifications_settings_page.dart:68,142 & NewAudioNotificationHelper.kt:26,55
+known_audio_tracks_v1 (بدون بادئة flutter.)	Set<String>	بصمات الأغاني المعروفة لاكتشاف الأغاني الجديدة	NewAudioNotificationHelper.kt:22,51,59,73
+audio_library_baseline_ready_v1 (بدون بادئة flutter.)	Boolean	تأكيد أخذ البصمة الأولية للمكتبة دون إشعارات قديمة	NewAudioNotificationHelper.kt:23,52,60
+ملاحظة تقنية مهمّة لنقل البيانات: بعض إصدارات shared_preferences تخزّن Double في FlutterSharedPreferences كـ String مسبوقة بوسم مثل VGhpcyBpcyB0aGUgcHJlZml4IGZvciBEb3VibGUu أو List<String> مسبوقة بوسم Base64 أو JSON String (أو JSON Array حسب نظام التشفير المعتمد في الإصدار 2.5.5 — غالباً علامة VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIGxpc3Qu للقوائم أو encoding مباشر). لذلك يجب أن يدعم محول الترحيل فك ترميز قيم Flutter (List<String> وDouble) من FlutterSharedPreferences بدقة قبل نسخها إلى DataStore أو إلى نظام التخزين الجديد في Kotlin.
+ب. مسارات الصور والخلفيات والملفات الداخلية والخارجية
+app_flutter/background.<ext> (عبر getApplicationDocumentsDirectory() في app_background_service.dart:69-74): صورة الخلفية المخصصة التي اختارها المستخدم.
+context.cacheDir/audio_art_<id>.jpg (MediaStoreRepo.kt:119, 228): كاش صور أغلفة الألبومات المستخرجة عبر MediaMetadataRetriever.
+context.cacheDir/library_audio_cache.json و library_video_cache.json (MediaStoreRepo.kt:25-26, 54, 144): كاش قوائم المكتبة الصوتية والفيديو.
+context.cacheDir/thumb_video_<id>.jpg و context.cacheDir/video_thumbnails/ (MediaStoreRepo.kt:199, 278 وThumbnailGenerator.kt:146): كاش مصغرات الفيديو.
+context.cacheDir/clip_<timestamp>.m4a (MainActivity.kt:337): الملف المؤقت الناتج عن قص المقطع الصوتي قبل إدراجه في MediaStore.
+context.filesDir/notification_tones/*.mp3 (NewAudioNotificationHelper.kt:211): مسار احتياطي لقراءة النغمات عند تشغيل إشعار أغنية جديدة (كما توجد النغمات بصيغتي .mp3 في assets/audio/ و.wav في android/app/src/main/res/raw/).
+التخزين العام الخارجي: Music/Sonva/Clips (MainActivity.kt:314) لحفظ المقاطع المقصوصة عبر MediaStore.Audio.Media.
+ج. استراتيجية النقل دون فقدان البيانات عند التحويل إلى Native
+تثبيت applicationId كما هو: "com.example.native_media_app" (أو الحفاظ على نفس المعرّف عند النشر؛ علماً أن تغيير applicationId يمنع قراءة ملفات التطبيق السابق في Android).
+الإبقاء على MediaPreferences ("media_prefs") كما هي في Kotlin لأن التطبيق الأصلي سيقرؤها مباشرة دون أي فقدان.
+إنشاء LegacyFlutterPrefsMigrator يعمل لمرة واحدة عند أول تشغيل للتطبيق الأصلي الجديد: يقرأ ملف FlutterSharedPreferences، يفك ترميز القوائم المسبوقة بوسم shared_preferences والـ Double والـ Boolean والـ String (بما فيها custom_playlist_names_v1، playlist_tracks_*، custom_lyrics_*، fav_ids، play_counts، sonva_user_name، background_image_path، إعدادات EQ الـ 10، وإعدادات الإشعارات)، وينقلها بأمان إلى DataStore / Room مع التحقق من وجود ملف app_flutter/background.* وإبقائه أو نقله وتحديث المسار.
+6. تحليل الاعتماديات والإعدادات
+أ. الإصدارات الفعلية في المشروع
+Gradle Wrapper: gradle-8.14-all.zip (android/gradle/wrapper/gradle-wrapper.properties:5).
+Android Gradle Plugin (AGP): 8.11.1 (android/settings.gradle.kts:22).
+Kotlin Gradle Plugin: 2.2.20 (android/settings.gradle.kts:23).
+Java / JVM Target: JavaVersion.VERSION_17 (android/app/build.gradle.kts:14-19).
+Media3: 1.2.0 (media3-common, media3-exoplayer, media3-session, media3-ui — android/app/build.gradle.kts:45-48).
+WorkManager: androidx.work:work-runtime-ktx:2.9.1 (android/app/build.gradle.kts:51).
+اعتماديات Android الأخرى: androidx.appcompat:appcompat:1.6.1, androidx.core:core:1.12.0, com.google.android.material:material:1.11.0, org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3.
+حقول Flutter الخارجية (لا يتم تخمينها): compileSdk = flutter.compileSdkVersion, minSdk = flutter.minSdkVersion, targetSdk = flutter.targetSdkVersion, ndkVersion = flutter.ndkVersion, versionCode = flutter.versionCode, versionName = flutter.versionName (تعتمد على إعدادات Flutter SDK وقت البناء: android/app/build.gradle.kts:10-11, 27-30). في pubspec.lock قيد SDK هو dart: ">=3.11.0 <4.0.0" وflutter: ">=3.38.4".
+AndroidManifest.xml: الأذونات المصرح بها: READ_MEDIA_AUDIO, READ_MEDIA_IMAGES, RECORD_AUDIO, READ_EXTERNAL_STORAGE (maxSdkVersion="32"), FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK, POST_NOTIFICATIONS, WAKE_LOCK, INTERNET. والاسم الظاهر android:label="Sonva".
+ب. جدول الاعتماديات الحالية وبدائلها في Native Kotlin / Compose
+الاعتمادية الحالية (والنسخة المقفلة في pubspec.lock)	وظيفتها في SONVA	القرار والبديل في Kotlin + Jetpack Compose
+flutter / flutter_test / flutter_lints (3.0.2)	إطار واجهة Flutter والاختبارات	استبدال كامل: Jetpack Compose + Material 3 + JUnit / Robolectric.
+cupertino_icons (1.0.9)	معلنة في pubspec.yaml فقط (غير مستوردة في lib/)	الاستغناء عنها تماماً.
+wakelock_plus (1.6.1)	معلنة في pubspec.yaml فقط (غير مستوردة في lib/)	الاستغناء عنها (أو استخدام Modifier / FLAG_KEEP_SCREEN_ON فقط عند الحاجة في مشغل الفيديو لاحقاً).
+permission_handler (11.4.0)	طلب أذونات الصوت/الصور/الميكروفون/الإشعارات في Dart	استبدال Native: ActivityResultContracts.RequestMultiplePermissions / RequestPermission في Compose.
+shared_preferences (2.5.5)	حفظ الإعدادات وقوائم التشغيل والكلمات والموجات والمعادل	استبدال Native: Preferences DataStore (+ قراءة لمرة واحدة من FlutterSharedPreferences للترحيل، أو Room للقوائم والكلمات).
+image_picker (1.2.3)	اختيار صورة خلفية في EditBackgroundDemoPage	استبدال Native بدون أذونات: Android Photo Picker (ActivityResultContracts.PickVisualMedia).
+path (1.9.1) & path_provider (2.1.6)	تحديد مسار app_flutter لنسخ صورة الخلفية	استبدال Native: واجهات Android القياسية context.filesDir وcontext.cacheDir وjava.io.File.
+just_audio (0.10.6)	معاينة نغمات الإشعارات الـ 3 فقط في NotificationsSettingsPage	الاستغناء عنها: استخدام ExoPlayer أو android.media.MediaPlayer / RingtoneManager مباشرةً من res/raw.
+audio_waveforms (2.0.2)	استخراج قمم الموجة الصوتية في WaveformPrewarmService	استبدال Native: MediaExtractor + MediaCodec (استخلاص قمم PCM) أو معالج بسيط يحفظ القمم في الكاش (علماً أن صفحة القص تستخدم حالياً رسماً مزيفاً _buildFakeWaveform).
+http (1.6.0 عابرة) / dart:io HttpClient	طلب API الخاص بـ https://lrclib.net/api/search	استبدال Native: Ktor Client أو OkHttp / Retrofit مع kotlinx.serialization.
+flutter_launcher_icons (0.14.4)	توليد أيقونات المشغل من Circle.png	الاستغناء عنها: استخدام Adaptive Icons القياسية في res/mipmap-*.
+مكتبات Android الأصلية الحالية (Media3 1.2.0, WorkManager 2.9.1, Coroutines, Core-KTX)	تشغيل الوسائط، الإشعارات، مراقبة الأغاني الجديدة	إعادة استخدامها وتحديثها/استكمالها مباشرة مع إضافة Compose وCoil لتحميل الأغلفة والصور.
+7. تحليل الاختبارات والوظائف الناقصة
+أ. الاختبارات الموجودة وتغطيتها (4 ملفات / 428 سطراً)
+test/app_background_service_test.dart (91 سطراً): يختبر حفظ وإعادة تحميل إعدادات الخلفية (opacity, blur, accentColor, مسار الصورة) وإزالتها في AppBackgroundService.
+test/media_service_test.dart (125 سطراً): يحاكي قناة app.media.commands لاختبار كاش getAudioArtwork (النتيجة الفارغة، مشاركة نفس المسار) واحتساب lyricsFilesCount في شاشة الترحيب.
+test/theme_service_test.dart (24 سطراً): يختبر تبديل SonvaThemeMode وحفظه في SharedPreferences.
+test/widget_test.dart (188 سطراً): اختبارات واجهة أساسية لـ EntrySplashScreen, SettingsScreen, AppBackgroundLayer, EditBackgroundDemoPage, SonvaWelcomePage (بمتحكم حقن)، وGlassListCard.
+النقص الواضح: لا توجد أي اختبارات لوحدات Kotlin (مثل PlaybackService, MediaEngineHolder, MediaPreferences, LyricsRepository, Id3LyricsExtractor, trimAudio)، ولا اختبارات لشاشات MusicPlayerSheet, MusicScreen, _EqualizerPage, _AudioCutterPage, _LyricsPage.
+ب. تصنيف جميع وظائف SONVA حسب حالتها الفعلية في المصدر
+الوظيفة	التصنيف	التفاصيل المرجعية
+تشغيل الصوت بالخلفية + الإشعار + MediaSession + استعادة الجلسة	مكتملة ومتصلة	PlaybackService.kt, MediaEngineHolder.kt, MediaPreferences.kt, MediaActionReceiver.kt.
+مسح مكتبة الصوت، الأغلفة، التحديث التلقائي (ContentObserver)	مكتملة ومتصلة	MediaStoreRepo.kt, MediaContentObserver.kt, MediaService.dart.
+البحث، الفرز، الفنانون، القوائم الذكية والمخصصة، المفضلة	مكتملة ومتصلة	music_screen.dart, playlist_storage.dart, MediaService.dart (ما عدا حفظ إعادة الترتيب في تبويب All Songs فهو بالذاكرة فقط).
+الكلمات المتزامنة والمحلية (USLT/SYLT/.lrc/.srt) والإنترنت (lrclib.net) والمحرّر اليدوي	مكتملة ومتصلة	LyricsRepository.kt, Id3LyricsExtractor.kt, LyricsParser.kt, music_player_sheet_lyrics.part.dart.
+إشعارات الأغاني الجديدة الدورية + اختيار النغمة ومعاينتها	مكتملة ومتصلة	NewAudioMonitorScheduler.kt, NewAudioMonitorWorker.kt, NewAudioNotificationHelper.kt, notifications_settings_page.dart.
+المظاهر الثلاثة + تخصيص الخلفية (صورة/شفافية/تمويه/لون)	مكتملة ومتصلة	app_theme.dart, AppBackgroundService, SonvaThemeService, EditBackgroundDemoPage.
+المعادل الصوتي (10 نطاقات + أنماط + Bass/Treble + الطيف اللحظي)	موجودة جزئياً	المعادل والطيف وحفظ القيم متصلة وتعمل عبر AndroidVisualizerEngine وEqualizer/BassBoost؛ لكن Virtualizer بلا واجهة UI، وهناك 7 مؤثرات معلنة في الحالة (reverb, echo...) بلا واجهة أو تطبيق، كما أن ProfessionalAudioAnalysisEngine.kt غير مستعمل.
+قص الصوت وتعيين النغمة (_AudioCutterPage)	موجودة جزئياً	القص الفعلي والمحفظ والمعاينة الصوتية وتعيين النغمة تعمل في MainActivity.kt (trimAudio)؛ لكن شكل الموجة المرسوم في الواجهة مزيف (_buildFakeWaveform + _FakeWaveformPainter) رغم وجود WaveformPrewarmService.
+التوجه الأفقي للمشغل (_LandscapePlayer)	موجودة جزئياً	يعرض الغلاف والقائمة المقوسة والكلمات والتحكم، لكنه يفتقر لأزرار المعادل وقاصّ الصوت وإضافة لقائمة التشغيل ويستخدم لوناً ثابتاً (0xFFE7B86B).
+اختيار اللغة في SonvaWelcomePage (ar/en)	واجهة فقط	تُبدّل متغيراً محلياً فقط أثناء الترحيب ولا تُحفظ ولا تغير لغة التطبيق (sonva_welcome_page.dart).
+أزرار في SettingsScreen: اللغة، التشغيل المجدول، تقييم التطبيق، مشاركة التطبيق	واجهة فقط	onTap: null / عناصر غير مفعلة (settings_screen.dart:151-199).
+مشاركة الأغنية (shareCurrent / زر المشاركة في قائمة الأغنية)	موجودة جزئياً / واجهة فقط	showCommonSongActions تعرض SnackBar('خاصية المشاركة قريبًا') (music_screen.dart:495)، وMediaService.shareCurrent تستدعي عملية غير منفّذة في MainActivity.kt.
+مسار الفيديو بالكامل (VideoScanner, VideoPlaybackEngine, VideoPlaybackService, NativeVideoView, ThumbnailGenerator, VideoEventStreamHandler, native_exo_player_view.dart)	كود موجود لكنه غير مربوط	كل هذه الملفات موجودة في المشروع لكنها مفصولة عن MainActivity وAndroidManifest وتنقصها READ_MEDIA_VIDEO.
+قائمة video_card.dart، تبويب/شاشة عرض الفيديوهات ومشغل الفيديو الكامل	غير موجودة وتحتاج إلى تطوير جديد	ملف video_card.dart فارغ ولا توجد شاشات UI للفيديو في التطبيق.
+إعادة ترتيب قائمة "كل الأغاني" الدائمة (Persistent queue reorder)	موجودة جزئياً	تدعم السحب في UI فقط دون حفظ دائم عند إغلاق التطبيق أو تبديل التبويب.
+8. خطة التحويل إلى Kotlin و Jetpack Compose
+لتحويل SONVA إلى تطبيق Android أصلي بالكامل دون كسر الهوية البصرية أو فقدان بيانات المستخدمين الحاليين، يُقترح تنفيذ التحويل على 6 مراحل متسلسلة مع بوابات تحقق واضحة لكل مرحلة:
+المرحلة 1: التأسيس والهوية والترحيل الآمن للبيانات
+الهدف: إعداد بنية Gradle، الحفاظ على applicationId = "com.example.native_media_app"، نقل الأصول (assets/images/, assets/audio/, assets/icons/) إلى res/drawable وres/raw، وبناء طبقة الإعدادات + الترحيل لمرة واحدة من FlutterSharedPreferences.
+الملفات المتأثرة / المستهدفة:
+gradle/libs.versions.toml, app/build.gradle.kts, AndroidManifest.xml (إضافة READ_MEDIA_VIDEO مع READ_MEDIA_AUDIO, READ_MEDIA_IMAGES, RECORD_AUDIO, POST_NOTIFICATIONS, FOREGROUND_SERVICE_MEDIA_PLAYBACK).
+data/preferences/UserPreferencesRepository.kt + LegacyFlutterPrefsMigrator.kt (ترحيل كافة المفاتيح المذكورة في القسم 5 دون فقدان القوائم أو الكلمات أو المفضلة أو الخلفية).
+ui/theme/Color.kt, Type.kt, Theme.kt, GlassComponents.kt (تطبيق الثيمات الثلاثة Dark/Light/Colorful، طبقة الخلفية بالتمويه Modifier.blur والشفافية واللون المميز الديناميكي).
+اختبار الخروج (Exit Gate): اختبارات Unit/Robolectric للتحقق من فك ترميز وترحيل FlutterSharedPreferences الوهمية وملف media_prefs وبقاء الخلفية/المفضلة/القوائم سليمة، مع نجاح compile_applet.
+المرحلة 2: إعادة هيكلة طبقة الوسائط الصوتية والبيانات الخلفية
+الهدف: فصل اعتمادية Flutter (MethodChannel/EventChannel/PlaybackEventBus) عن المحرك الأصلي، وتوصيل PlaybackService وMediaEngineHolder مباشرة عبر StateFlow/SharedFlow مع المستودعات والخدمات.
+الملفات المتأثرة / المستهدفة:
+PlaybackService.kt, MediaEngineHolder.kt, MediaState.kt, MediaPreferences.kt, MediaActionReceiver.kt, MediaControlReceiver.kt.
+MediaStoreRepo.kt, MediaContentObserver.kt, LyricsRepository.kt, Id3LyricsExtractor.kt, LyricsParser.kt, إضافة عميل LrclibApiService.kt (Ktor/OkHttp) واستبدال FlutterSharedPreferences في NewAudioNotificationHelper.kt بـ UserPreferencesRepository.
+إزالة flutter_embedding وكل مراجع io.flutter.* بعد التحول.
+اختبار الخروج (Exit Gate): اختبارات محلية لـ MediaPreferences, LyricsParser, Id3LyricsExtractor وتدفق حالات MediaRepository / MediaEngineHolder واستعادة الجلسة الأخيرة.
+المرحلة 3: الشاشات الأساسية والمكتبة الصوتية والإعدادات (Compose)
+الهدف: بناء شاشات الدخول والمكتبة والإعدادات في Compose بمطابقة التصميم الزجاجي لـ SONVA ودعم الاتجاه RTL:
+EntrySplashScreen (طلب الأذونات + تحضير المكتبة) -> WelcomeScreen (3 خطوات + حفظ اللغة/الاسم/اللون) -> HomeScreen (مع شريط علوي زجاجي وتبويبات المكتبة وMiniPlayer مثبّت).
+شاشات AllTracksTab (بحث/فرز/تشغيل/إعادة ترتيب)، ArtistsTab + ArtistDetailScreen, PlaylistsTab + PlaylistDetailsScreen, SettingsScreen, BackgroundEditorScreen (Photo Picker بدون أذونات)، NotificationsSettingsScreen (معاينة النغمات عبر MediaPlayer/ExoPlayer).
+اختبار الخروج (Exit Gate): اختبارات Robolectric للتحقق من تدفق البداية/الترحيب، إنشاء/إعادة تسمية/حذف قوائم التشغيل، والبحث والفرز.
+المرحلة 4: المشغل الكامل، التجاوب (العمودي/الأفقي/الأجهزة اللوحية)، والكلمات
+الهدف: بناء MusicPlayerSheet (شاشة كاملة منزلقة للأعلى) بتخطيط متجاوب لـ WindowSizeClass والوضع الأفقي:
+إصلاح نواقص _LandscapePlayer (توحيد اللون المميز مع MaterialTheme.colorScheme.primary، وإتاحة أزرار المعادل والقص وقائمة التشغيل والقائمة المقوّسة).
+شاشات الكلمات والتفاصيل (LyricsScreen, EditLyricsScreen) مع التزامن والتمويه والبحث/الترجمة عبر Intent.ACTION_VIEW، وتنفيذ مشاركة حقيقية (Intent.ACTION_SEND / FileProvider).
+اختبار الخروج (Exit Gate): اختبارات Robolectric لدقة اختيار السطر النشط في الكلمات (متزامنة وغير متزامنة)، ومحول EditLyrics.
+المرحلة 5: الأدوات الصوتية المتقدمة (المعادل والطيف وقاصّ الصوت)
+الهدف:
+بناء شاشة EqualizerScreen بـ Compose Canvas للطيف الحراري اللحظي (32 عموداً × 12 مقطعاً من AndroidVisualizerEngine) + المؤشرات الدوارة، مع إضافة تحكم حقيقي للـ Virtualizer الذي كان مخفياً وتنظيف الحقول الوهمية غير المستخدمة.
+بناء AudioCutterScreen مع موجة صوتية حقيقية مُستخرجة من MediaExtractor/MediaCodec (بدلاً من _buildFakeWaveform) وربط MediaStoreAudioTrimmer (المنفذ في MainActivity.kt سابقاً) لمعاينة وقص وتعيين النغمات عبر RingtoneManager + ACTION_MANAGE_WRITE_SETTINGS.
+اختبار الخروج (Exit Gate): اختبارات وحدة لتحويل نطاقات EQ الـ 10 وتكوين موجات PCM وتصدير نطاقات القص.
+المرحلة 6: تفعيل واستكمال مسار الفيديو ودمجه في التطبيق
+الهدف: ربط وتطوير مسار الفيديو المعزول ليصبح ميزة متكاملة:
+تحديث VideoPlaybackService إلى MediaSessionService / Foreground Service وتسجيلها في AndroidManifest.xml مع إذن READ_MEDIA_VIDEO.
+ربط VideoScanner / MediaStoreRepo.getAllVideos وThumbnailGenerator مع شاشة VideosTab (كانت مفقودة وvideo_card.dart كان فارغاً) وإضافة شريط تنقل بين الموسيقى والفيديو في HomeScreen.
+بناء مشغل الفيديو في Compose باستخدام PlayerView أو AndroidView(TextureView) المتصل بـ VideoPlaybackEngine مع دعم الوضع الأفقي والملء والإيماءات والتحكم بالسرعة.
+اختبار الخروج (Exit Gate): اختبارات لـ VideoRepository وحالات VideoPlayerViewModel وفحص البناء النهائي (compile_applet).
+تم إتمام التدقيق دون المساس بأي ملف في مساحة المشروع. هل توافق على هذا التحليل وخطة التحويل لنبدأ بتنفيذ المرحلة الأولى؟
+Make changes, add new features, ask for anything
+
